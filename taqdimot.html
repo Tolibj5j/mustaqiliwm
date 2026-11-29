@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jarayonlar o‘zaro bog‘lanishi algoritmlari (sinxronlashtirish)</title>
+<style>
+  :root{
+    --bg:#0f1b2d; --card:#ffffff; --ink:#1b2433; --muted:#5b6678;
+    --accent:#1f6feb; --accent2:#e8573c; --ok:#2e9e5b; --warn:#d99a1e; --soft:#eef3fb;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);font-family:"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink)}
+  .deck{position:relative;width:100vw;height:100vh;overflow:hidden}
+  .slide{position:absolute;inset:0;margin:auto;width:min(96vw,calc(96vh*16/9));height:min(54vw,96vh);
+    aspect-ratio:16/9;background:var(--card);border-radius:14px;padding:3.2% 4.5%;
+    display:none;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4);font-size:min(1.55vw,2.75vh)}
+  .slide.active{display:flex;animation:fade .35s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  h1{font-size:2.3em;line-height:1.2;color:#0f2a55}
+  h2{font-size:1.75em;color:#0f2a55;margin-bottom:.6em;padding-bottom:.25em;border-bottom:4px solid var(--accent);align-self:flex-start}
+  h3{font-size:1.05em;color:var(--accent);margin-bottom:.35em}
+  p,li{line-height:1.45}
+  ul{padding-left:1.2em} li{margin:.28em 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:1.4em;flex:1}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:1em}
+  .box{background:var(--soft);border-radius:10px;padding:.8em 1em}
+  .box.red{background:#fdeeea} .box.green{background:#e8f6ee} .box.yellow{background:#fdf5e3}
+  .num{font-size:2.1em;font-weight:700;color:var(--accent2);line-height:1.1}
+  .num.ok{color:var(--ok)} .num.blue{color:var(--accent)}
+  .small{font-size:.8em;color:var(--muted)}
+  .footer{position:absolute;bottom:2.2%;right:3%;font-size:.7em;color:var(--muted)}
+  table{border-collapse:collapse;width:100%;font-size:.88em}
+  th,td{border:1px solid #d5dce8;padding:.35em .55em;text-align:left}
+  th{background:#0f2a55;color:#fff}
+  tr:nth-child(even) td{background:#f6f8fc}
+  .tag{display:inline-block;padding:.05em .5em;border-radius:6px;font-size:.85em;font-weight:600;color:#fff}
+  .t-ok{background:var(--ok)} .t-mid{background:var(--warn)} .t-no{background:var(--accent2)}
+  /* bar charts */
+  .bars{display:flex;flex-direction:column;gap:.45em}
+  .bar-row{display:grid;grid-template-columns:6.5em 1fr;align-items:center;gap:.5em;font-size:.9em}
+  .bar-track{display:flex;flex-direction:column;gap:2px}
+  .bar{height:.95em;border-radius:3px;color:#fff;font-size:.7em;display:flex;align-items:center;padding-left:.4em;white-space:nowrap;min-width:2.6em}
+  .b1{background:#8fb4f5}.b2{background:var(--accent)}
+  .legend{font-size:.75em;color:var(--muted);margin-top:.4em}
+  .legend span{display:inline-block;width:.9em;height:.9em;border-radius:2px;vertical-align:middle;margin:0 .3em 0 .8em}
+  .vbars{display:flex;align-items:flex-end;gap:1.2em;height:11em;border-bottom:2px solid #c9d2e0;padding:0 .5em}
+  .vcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .vbar{width:70%;background:var(--accent2);border-radius:4px 4px 0 0;position:relative}
+  .vbar b{position:absolute;top:-1.4em;left:50%;transform:translateX(-50%);font-size:.85em}
+  .vlab{font-size:.8em;margin-top:.3em}
+  /* title */
+  .title-slide{justify-content:space-between;text-align:center;background:linear-gradient(160deg,#ffffff 60%,#e7effc)}
+  .title-slide .org{font-size:.85em;color:var(--muted);line-height:1.5}
+  .title-slide .who{display:flex;justify-content:space-between;text-align:left;font-size:.95em}
+  /* flow */
+  .flow{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;margin:.6em 0}
+  .flow .step{background:#0f2a55;color:#fff;padding:.45em .8em;border-radius:8px;font-size:.88em}
+  .flow .arrow{color:var(--accent);font-weight:700}
+  code{background:#eef1f6;padding:.05em .35em;border-radius:4px;font-size:.9em}
+  /* notes + nav */
+  .notes{display:none}
+  #notesPanel{position:fixed;left:0;right:0;bottom:0;max-height:32vh;overflow:auto;background:#fffbe6;color:#222;
+    padding:1em 1.5em;font-size:16px;line-height:1.5;border-top:3px solid var(--warn);display:none;z-index:10}
+  .nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:11;
+    color:#cfd8e6;font-size:14px}
+  .nav button{background:#24344f;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:14px}
+  .nav button:hover{background:var(--accent)}
+  @media print{
+    body{background:#fff}.nav,#notesPanel{display:none!important}
+    .slide{display:flex!important;position:relative;page-break-after:always;box-shadow:none;width:100%;height:auto;aspect-ratio:16/9;font-size:14px}
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- 1. Titul -->
+<section class="slide title-slide">
+  <div class="org">
+    O‘ZBEKISTON RESPUBLIKASI TA’LIM VA ILM-FAN VAZIRLIGI<br>
+    «TOSHKENT IRRIGATSIYA VA QISHLOQ XO‘JALIGINI MEXANIZATSIYALASH MUHANDISLARI INSTITUTI»<br>
+    MILLIY TADQIQOT UNIVERSITETI<br>
+    «Raqamli texnologiyalar va sun’iy intellekt» kafedrasi
+  </div>
+  <div>
+    <p style="color:var(--accent);font-weight:600;letter-spacing:.1em;margin-bottom:.6em">MUSTAQIL ISH</p>
+    <h1>Jarayonlar o‘zaro bog‘lanishi algoritmlari<br>(sinxronlashtirish)</h1>
+    <p style="margin-top:.7em;color:var(--muted)">60610400 – Dasturiy injiniring</p>
+  </div>
+  <div class="who">
+    <div><b>Bajardi:</b> Karimov Tolibjon Jasur o‘g‘li</div>
+    <div><b>Qabul qildi:</b> ______________________</div>
+  </div>
+  <div class="small">Toshkent – 2026</div>
+  <aside class="notes">Assalomu alaykum. Mening mustaqil ishim mavzusi «Jarayonlar o‘zaro bog‘lanishi algoritmlari», ya’ni sinxronlashtirish. Ishda operatsion tizimda bir vaqtda ishlaydigan jarayonlar umumiy resursni qanday xavfsiz bo‘lishishini o‘rgandim, C tilida dastur yozib, turli vositalarni amalda solishtirdim.</aside>
+</section>
+
+<!-- 2. Dolzarblik va maqsad -->
+<section class="slide">
+  <h2>Dolzarbligi va maqsadi</h2>
+  <div class="grid2">
+    <div>
+      <h3>Muammo</h3>
+      <ul>
+        <li>Zamonaviy OT da ko‘plab jarayon va oqimlar <b>bir vaqtda</b> umumiy xotira, fayl, qurilmalardan foydalanadi.</li>
+        <li>Sinxronlashtirish bo‘lmasa — <b>poyga holati</b> (race condition): natija bajarilish tartibiga bog‘liq bo‘lib qoladi.</li>
+        <li>Noto‘g‘ri himoya — <b>blokirovka</b>, <b>ochlik</b>, <b>ustuvorlik inversiyasi</b>.</li>
+        <li>Misol: 1997-yil <b>Mars Pathfinder</b> ustuvorlik inversiyasi sabab qayta-qayta o‘chib yongan.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="box" style="margin-bottom:.8em">
+        <h3>Maqsad</h3>
+        <p>Sinxronlashtirish algoritmlarini o‘rganish, dasturiy amalga oshirish va virtual muhitda <b>to‘g‘rilik</b> hamda <b>samaradorlik</b> bo‘yicha qiyosiy baholash.</p>
+      </div>
+      <div class="box">
+        <h3>Vazifalar</h3>
+        <ul>
+          <li>Adabiyotlar tahlili (I bob)</li>
+          <li>Mexanizmni loyihalash, tajriba rejasi (II bob)</li>
+          <li>C tilida dastur yaratish (III bob)</li>
+          <li>Sinov va natijalar tahlili (IV bob)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer">2 / 10</div>
+  <aside class="notes">Bugungi kompyuterlarda bir vaqtda ko‘p jarayon ishlaydi va ular umumiy resurslardan foydalanadi. Agar ularning ishi muvofiqlashtirilmasa, poyga holati yuzaga keladi: masalan, ikki oqim bitta hisoblagichni oshirsa, qo‘shishlardan biri yo‘qolishi mumkin. Himoyaning o‘zi ham muammo keltiradi: blokirovka, ochlik, ustuvorlik inversiyasi. Mars Pathfinder misoli buni yaxshi ko‘rsatadi. Ishning maqsadi — algoritmlarni o‘rganib, ularni dasturda amalga oshirish va o‘lchovlar bilan solishtirish.</aside>
+</section>
+
+<!-- 3. Kritik seksiya va vositalar -->
+<section class="slide">
+  <h2>Kritik seksiya va sinxronlashtirish vositalari</h2>
+  <p style="margin-bottom:.6em"><b>Kritik seksiya</b> — umumiy resursga murojaat qiladigan kod qismi. Unga qo‘yiladigan 3 shart: <b>o‘zaro istisno</b>, <b>taraqqiyot</b>, <b>cheklangan kutish</b>.</p>
+  <table>
+    <tr><th>Sinf</th><th>Vosita</th><th>Afzalligi</th><th>Kamchiligi</th></tr>
+    <tr><td>Dasturiy</td><td>Peterson, Dekker, Lamport («novvoyxona»)</td><td>Apparat yordami shart emas</td><td>Band kutish; xotira to‘siqlarisiz buzilishi mumkin</td></tr>
+    <tr><td>Apparat</td><td>test-and-set, compare-and-swap, spinlock</td><td>Qisqa qismlarda juda tez</td><td>Kutishda protsessor vaqtini sarflaydi</td></tr>
+    <tr><td>OT vositalari</td><td>Mutex, semafor (Dijkstra)</td><td>Oqimni uxlatadi, CPU bo‘shaydi</td><td>Kontekst almashtirish xarajati</td></tr>
+    <tr><td>Yuqori daraja</td><td>Monitor (Hoare), shartli o‘zgaruvchi</td><td>Xavfsiz, tuzilmaviy</td><td>Til/kutubxona qo‘llashi kerak</td></tr>
+    <tr><td>Aloqa (IPC)</td><td>Kanal (pipe), umumiy xotira, xabarlar navbati, soket</td><td>Ma’lumot almashish</td><td>Umumiy xotira qo‘shimcha sinxronlash talab qiladi</td></tr>
+  </table>
+  <p class="small" style="margin-top:.6em">Amalda: Linux — spinlock, mutex, futex, RCU; POSIX — pthread; Windows — critical section, event; xv6 — spinlock, sleep/wakeup.</p>
+  <div class="footer">3 / 10</div>
+  <aside class="notes">Umumiy resursga murojaat qiladigan kod qismi kritik seksiya deyiladi. Uni himoyalash uchun bir necha sinfdagi vositalar bor. Dasturiy yechimlar, masalan, Peterson algoritmi, maxsus buyruq talab qilmaydi. Apparat yechimlari atomar buyruqlarga tayanadi. Operatsion tizim mutex va semafor beradi: ular kutayotgan oqimni uxlatadi. Monitor esa bularni xavfsizroq shaklga keltiradi. Bu g‘oyalar Linux, Windows va POSIX'da turli nomlar bilan takrorlanadi.</aside>
+</section>
+
+<!-- 4. Blokirovka va muammolar -->
+<section class="slide">
+  <h2>Blokirovka, ochlik va ustuvorlik inversiyasi</h2>
+  <div class="grid3" style="margin-bottom:1em">
+    <div class="box red"><h3>Blokirovka (deadlock)</h3><p>Jarayonlar bir-birining resursini cheksiz kutadi.</p></div>
+    <div class="box yellow"><h3>Ochlik (starvation)</h3><p>Jarayon resursga hech qachon navbat ololmaydi.</p></div>
+    <div class="box"><h3>Ustuvorlik inversiyasi</h3><p>Past ustuvorlikdagi jarayon resursni ushlab, yuqorisini kuttiradi.</p></div>
+  </div>
+  <div class="grid2" style="flex:0">
+    <div>
+      <h3>Coffman’ning 4 sharti (hammasi bajarilsa — blokirovka)</h3>
+      <ol style="padding-left:1.3em">
+        <li>O‘zaro istisno</li>
+        <li>Ushlab turib kutish</li>
+        <li>Tortib olib bo‘lmaslik</li>
+        <li>Doiraviy kutish</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Kurashish usullari</h3>
+      <ul>
+        <li><b>Oldini olish</b> — shartlardan birini buzish (masalan, resurslarni tartiblash)</li>
+        <li><b>Chetlab o‘tish</b> — Bankir algoritmi (xavfsiz holat)</li>
+        <li><b>Aniqlash va tiklash</b> — kutish grafida sikl qidirish</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">4 / 10</div>
+  <aside class="notes">Sinxronlashtirishdagi uchta asosiy muammo: blokirovka, ochlik va ustuvorlik inversiyasi. Blokirovka Coffman'ning to‘rtta sharti bir vaqtda bajarilganda yuz beradi. Shartlardan bittasini buzsak, blokirovka bo‘lmaydi. Ishda men aynan doiraviy kutish shartini resurslarni tartiblash orqali buzdim, natijasini keyingi slaydlarda ko‘rsataman.</aside>
+</section>
+
+<!-- 5. Dasturiy model -->
+<section class="slide">
+  <h2>Ishlab chiqilgan dasturiy model (C, POSIX pthread)</h2>
+  <div class="flow">
+    <div class="step">Kirish parametrlari<br><span class="small" style="color:#c9d6ee">oqimlar, amallar, vosita</span></div><div class="arrow">→</div>
+    <div class="step">Oqimlar generatori</div><div class="arrow">→</div>
+    <div class="step">Yagona interfeys<br><code style="color:#0f2a55">lock() / unlock()</code></div><div class="arrow">→</div>
+    <div class="step">Umumiy resurs<br><span class="small" style="color:#c9d6ee">hisoblagich, bufer, vilkalar</span></div><div class="arrow">→</div>
+    <div class="step">O‘lchov → CSV → grafik</div>
+  </div>
+  <div class="grid2" style="margin-top:.6em">
+    <div class="box">
+      <h3>Amalga oshirilgan vositalar</h3>
+      <ul>
+        <li>Qulfsiz variant (taqqoslash uchun)</li>
+        <li>Atomar amal (<code>atomic_fetch_add</code>)</li>
+        <li>Peterson algoritmi</li>
+        <li>Spinlock (test-and-set), mutex, semafor</li>
+        <li>3 klassik masala: ishlab chiqaruvchi–iste’molchi, o‘quvchilar–yozuvchilar, faylasuflar</li>
+        <li>IPC: kanal va umumiy xotira</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>Sinov muhiti</h3>
+      <ul>
+        <li>Ubuntu 24.04, virtual mashina</li>
+        <li>Intel Xeon 2,30 GHz, <b>1 virtual yadro</b>, 4 GB</li>
+        <li>gcc 13.3 (<code>-O2 -pthread</code>)</li>
+        <li>Oqimlar: 1, 2, 4, 8, 12</li>
+        <li>1 qizdirish + 10 o‘lchov, o‘rtacha ± standart og‘ish</li>
+        <li><b>6 ta tajriba</b></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">5 / 10</div>
+  <aside class="notes">Men C tilida dastur yozdim. Barcha qulf turlari bitta lock/unlock interfeysi ortiga yashirilgan, shuning uchun tajribada faqat vosita almashadi, yuklama esa bir xil qoladi. Bu adolatli solishtirish imkonini beradi. Sinovlar bitta virtual yadroli Linux mashinada o‘tkazildi, bu natijalar talqiniga ta’sir qildi. Har bir tajriba 10 marta takrorlandi.</aside>
+</section>
+
+<!-- 6. Poyga holati -->
+<section class="slide">
+  <h2>1-natija: poyga holati (qulfsiz hisoblagich)</h2>
+  <div class="grid2">
+    <div>
+      <p style="margin-bottom:.6em">Kritik qism <b>uzun</b> bo‘lganda yo‘qolgan amallar ulushi (xatolik E, %):</p>
+      <div class="vbars">
+        <div class="vcol"><div class="vbar" style="height:10.5%"><b>2,4%</b></div><div class="vlab">2 oqim</div></div>
+        <div class="vcol"><div class="vbar" style="height:17.9%"><b>4,1%</b></div><div class="vlab">4 oqim</div></div>
+        <div class="vcol"><div class="vbar" style="height:56.3%"><b>12,9%</b></div><div class="vlab">8 oqim</div></div>
+        <div class="vcol"><div class="vbar" style="height:100%"><b>22,9%</b></div><div class="vlab">12 oqim</div></div>
+      </div>
+      <p class="small" style="margin-top:.5em">Xatolik bo‘lgan ishga tushirishlar: 6/10, 7/10, 9/10, 10/10</p>
+    </div>
+    <div>
+      <div class="box red" style="margin-bottom:.7em">
+        <div class="num">22,9 %</div>
+        <p>12 oqimda amallarning shuncha qismi yo‘qoldi</p>
+      </div>
+      <div class="box green" style="margin-bottom:.7em">
+        <div class="num ok">0 %</div>
+        <p>Barcha himoyalangan variantlarda xatolik — nol</p>
+      </div>
+      <p><b>Sabab:</b> «o‘qish → qo‘shish → yozish» bo‘linmas emas. Oqim o‘rtada to‘xtatilsa, eski qiymatni yozib, boshqalarning ishini o‘chiradi.</p>
+    </div>
+  </div>
+  <div class="footer">6 / 10</div>
+  <aside class="notes">Birinchi tajriba poyga holatini ko‘rsatadi. Himoyasiz hisoblagichda oqimlar ko‘paygan sari xatolik oshdi: 12 oqimda amallarning deyarli 23 foizi yo‘qoldi. Qisqa kritik qismda esa xatolik faqat 4 oqimda, tasodifiy chiqdi, chunki bitta yadroda oqim o‘z vaqt bo‘lagida ko‘pincha ishini tugatib ulguradi. Har qanday qulf bilan himoyalanganda xatolik nolga teng bo‘ldi.</aside>
+</section>
+
+<!-- 7. Qulflar solishtirmasi -->
+<section class="slide">
+  <h2>2-natija: qulf turlarining tezligi</h2>
+  <div class="grid2">
+    <div>
+      <p style="margin-bottom:.5em">Bitta amalga ketgan vaqt, ns (qisqa kritik qism):</p>
+      <div class="bars">
+        <div class="bar-row"><span>Qulfsiz*</span><div class="bar-track"><div class="bar b1" style="width:5.3%">3,3</div><div class="bar b2" style="width:4.7%">2,9</div></div></div>
+        <div class="bar-row"><span>Atomar</span><div class="bar-track"><div class="bar b1" style="width:13.3%">8,3</div><div class="bar b2" style="width:12%">7,5</div></div></div>
+        <div class="bar-row"><span>Mutex</span><div class="bar-track"><div class="bar b1" style="width:23.4%">14,6</div><div class="bar b2" style="width:22.5%">14,0</div></div></div>
+        <div class="bar-row"><span>Spinlock</span><div class="bar-track"><div class="bar b1" style="width:13.6%">8,5</div><div class="bar b2" style="width:79.3%">49,4</div></div></div>
+        <div class="bar-row"><span>Semafor</span><div class="bar-track"><div class="bar b1" style="width:26.6%">16,6</div><div class="bar b2" style="width:100%">62,3</div></div></div>
+      </div>
+      <div class="legend"><span class="b1"></span>1 oqim <span class="b2"></span>12 oqim &nbsp; *qulfsiz natija noto‘g‘ri</div>
+    </div>
+    <div>
+      <ul>
+        <li><b>Atomar amal</b> — eng tez to‘g‘ri variant (7–8 ns).</li>
+        <li><b>Mutex</b> — barqaror: 1 dan 12 oqimgacha ~14 ns.</li>
+        <li><b>Spinlock</b> — 1 oqimda tez, 12 oqimda <b>5,8 marta</b> sekinlashdi.</li>
+        <li><b>Semafor</b> — 12 oqimda mutexdan <b>4,5 marta</b> sekin.</li>
+        <li>Uzun kritik qismda spinlock mutexdan <b>5,7 marta</b> sekin.</li>
+      </ul>
+      <div class="box" style="margin-top:.6em">
+        <p><b>Sabab:</b> qulf egasi to‘xtatilsa, spinlockdagi boshqa oqimlar vaqtini band kutishga behuda sarflaydi. Mutex esa ularni uxlatadi.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer">7 / 10</div>
+  <aside class="notes">Ikkinchi tajribada beshta variantni solishtirdim. Atomar amal to‘g‘ri natija beradiganlar ichida eng tezi bo‘ldi. Mutex juda barqaror: oqimlar 12 marta ko‘payganda ham bitta amal vaqti deyarli o‘zgarmadi. Spinlock esa bitta oqimda tez, lekin oqimlar ko‘paysa keskin sekinlashadi, chunki qulfni ushlab turgan oqim to‘xtatilganda qolganlar bekorga aylanib kutadi. Peterson algoritmi esa bitta yadroda band kutish tufayli ba’zan 50–100 soniyagacha kechikdi.</aside>
+</section>
+
+<!-- 8. Klassik masalalar va IPC -->
+<section class="slide">
+  <h2>3-natija: klassik masalalar va jarayonlararo aloqa</h2>
+  <div class="grid3" style="flex:1">
+    <div class="box">
+      <h3>Faylasuflarning kechki ovqati</h3>
+      <table>
+        <tr><th>Qoida</th><th>Blokirovka</th><th>Ovqat</th></tr>
+        <tr><td>Naive (chap→o‘ng)</td><td><span class="tag t-no">10/10</span></td><td>0</td></tr>
+        <tr><td>Ordered (tartib bilan)</td><td><span class="tag t-ok">0/10</span></td><td>500</td></tr>
+      </table>
+      <p class="small" style="margin-top:.5em">Resurslarni tartiblash doiraviy kutishni yo‘qotdi.</p>
+    </div>
+    <div class="box">
+      <h3>Ishlab chiqaruvchi – iste’molchi</h3>
+      <p>O‘tkazuvchanlik (2 oqim), mln element/s:</p>
+      <div class="bars" style="margin-top:.4em">
+        <div class="bar-row" style="grid-template-columns:3.5em 1fr"><span>N=1</span><div class="bar b2" style="width:28.6%">0,78</div></div>
+        <div class="bar-row" style="grid-template-columns:3.5em 1fr"><span>N=8</span><div class="bar b2" style="width:70.3%">1,92</div></div>
+        <div class="bar-row" style="grid-template-columns:3.5em 1fr"><span>N=64</span><div class="bar b2" style="width:100%">2,73</div></div>
+      </div>
+      <p class="small" style="margin-top:.5em">Bufer 64 marta kattalashganda — <b>3,5 marta</b> tezroq.</p>
+    </div>
+    <div class="box">
+      <h3>IPC: 195 MiB uzatish</h3>
+      <table>
+        <tr><th>Vosita</th><th>MiB/s</th></tr>
+        <tr><td>Kanal (pipe)</td><td><b>5514</b></td></tr>
+        <tr><td>Umumiy xotira + semafor</td><td>2591</td></tr>
+      </table>
+      <p class="small" style="margin-top:.5em">Kutilganidan farqli: kanal <b>2,1 marta</b> tez. Har 4 KB blokka 2 ta semafor amali va kontekst almashtirish sabab.</p>
+    </div>
+  </div>
+  <div class="footer">8 / 10</div>
+  <aside class="notes">Faylasuflar masalasida har biri avval chap, keyin o‘ng vilkani olganda 10 ta ishga tushirishning hammasida blokirovka bo‘ldi. Vilkalarni raqam tartibida olganda esa hammasi muvaffaqiyatli tugadi. Ishlab chiqaruvchi–iste’molchi masalasida bufer o‘lchami eng kuchli ta’sir qildi: 1 dan 64 ga oshirsak, o‘tkazuvchanlik 3,5 marta ortdi. Jarayonlararo aloqada esa kutilmagan natija oldim: kanal umumiy xotiradan 2,1 marta tez chiqdi, chunki umumiy xotirada har bir blok uchun semafor bilan sinxronlash qimmatga tushdi.</aside>
+</section>
+
+<!-- 9. Farazlar va tavsiyalar -->
+<section class="slide">
+  <h2>Farazlarning tekshirilishi va tavsiyalar</h2>
+  <div class="grid2">
+    <div>
+      <table>
+        <tr><th>Faraz</th><th>Holati</th></tr>
+        <tr><td>Qulfsiz eng tez, lekin noto‘g‘ri</td><td><span class="tag t-mid">Qisman</span></td></tr>
+        <tr><td>Qisqa qismda spinlock mutexdan tez</td><td><span class="tag t-mid">Qisman</span></td></tr>
+        <tr><td>Mutex barqaror, semafor unga yaqin</td><td><span class="tag t-mid">Qisman</span></td></tr>
+        <tr><td>Peterson to‘siqsiz buziladi</td><td><span class="tag t-no">Yo‘q</span></td></tr>
+        <tr><td>Naive — blokirovka, ordered — muvaffaqiyat</td><td><span class="tag t-ok">Ha</span></td></tr>
+        <tr><td>Umumiy xotira kanaldan tez</td><td><span class="tag t-no">Yo‘q</span></td></tr>
+      </table>
+      <p class="small" style="margin-top:.4em">Farqlar asosan sinov muhiti 1 yadroli bo‘lgani bilan izohlanadi.</p>
+    </div>
+    <div>
+      <table>
+        <tr><th>Holat</th><th>Tavsiya</th></tr>
+        <tr><td>Oddiy hisoblagich, bayroq</td><td><b>Atomar amal</b></td></tr>
+        <tr><td>Umumiy himoya</td><td><b>Mutex</b></td></tr>
+        <tr><td>Juda qisqa qism, oqimlar &lt; yadrolar</td><td><b>Spinlock</b> (ehtiyot bilan)</td></tr>
+        <tr><td>Bir nechta resurs / signal</td><td><b>Semafor</b></td></tr>
+        <tr><td>Bir nechta resurs egallash</td><td><b>Resurslarni tartiblash</b></td></tr>
+        <tr><td>Ishlab chiqaruvchi–iste’molchi</td><td><b>Bufer N ≥ 64</b></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer">9 / 10</div>
+  <aside class="notes">II bobda oltita faraz qo‘ygan edim. Bittasi to‘liq, uchtasi qisman tasdiqlandi, ikkitasi tasdiqlanmadi. Asosiy sabab — sinovlar bitta yadroli mashinada o‘tkazilgani: xotira to‘siqlarining ta’siri faqat ko‘p yadroda ko‘rinadi. O‘lchovlar asosida o‘ng tomondagi tavsiyalarni berdim: hisoblagich uchun atomar amal, umumiy holatda mutex, spinlockni faqat juda qisqa qismlarda ishlatish kerak.</aside>
+</section>
+
+<!-- 10. Xulosa -->
+<section class="slide">
+  <h2>Xulosa va takliflar</h2>
+  <div class="grid2">
+    <div>
+      <h3>Asosiy natijalar</h3>
+      <ul>
+        <li>Sinxronlashtirish algoritmlari va vositalari tahlil qilinib, qiyoslandi.</li>
+        <li>C tilida barcha qulflar yagona interfeys ortida amalga oshirildi.</li>
+        <li>Himoyasiz hisoblagichda xatolik <b>22,9 %</b> gacha, himoyalanganlarda — <b>0</b>.</li>
+        <li>Mutex oqimlar soniga bog‘liq emas; spinlock va semafor ko‘p oqimda sekinlashadi.</li>
+        <li>Resurslarni tartiblash blokirovkani <b>to‘liq</b> bartaraf etdi.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Takliflar va keyingi ishlar</h3>
+      <ul>
+        <li>Dasturiy modeldan OT fanining laboratoriya mashg‘ulotlarida foydalanish.</li>
+        <li>Tajribalarni <b>ko‘p yadroli</b> mashinada takrorlash.</li>
+        <li>Modelni o‘qish-yozish qulflari va RCU bilan to‘ldirish.</li>
+        <li>xv6 muhitida amaliy sinov o‘tkazish.</li>
+      </ul>
+      <div class="box green" style="margin-top:1em;text-align:center">
+        <p style="font-size:1.5em;font-weight:700;color:#0f2a55">E’tiboringiz uchun rahmat!</p>
+        <p class="small">Savollaringiz bo‘lsa, javob berishga tayyorman</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer">10 / 10</div>
+  <aside class="notes">Xulosa qilib aytganda, ishda sinxronlashtirish algoritmlari nazariy o‘rganildi, C tilida dastur yaratildi va oltita tajriba o‘tkazildi. Himoyasiz dastur xato natija berishini, har qanday qulf esa to‘g‘ri natija berishini ko‘rsatdim. Eng barqaror vosita — mutex, eng tezi — atomar amal. Resurslarni tartiblash blokirovkani yo‘qotdi. Keyingi bosqichda tajribalarni ko‘p yadroli mashinada takrorlashni rejalashtirganman. E’tiboringiz uchun rahmat.</aside>
+</section>
+
+</div>
+
+<div id="notesPanel"></div>
+<div class="nav">
+  <button onclick="go(-1)">◀</button>
+  <span id="counter">1 / 10</span>
+  <button onclick="go(1)">▶</button>
+  <button onclick="toggleNotes()" title="N tugmasi">Matn</button>
+  <button onclick="fs()" title="F tugmasi">To‘liq ekran</button>
+</div>
+
+<script>
+  const slides=[...document.querySelectorAll('.slide')];
+  let i=0, notesOn=false;
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+    document.getElementById('counter').textContent=(i+1)+' / '+slides.length;
+    const note=slides[i].querySelector('.notes');
+    document.getElementById('notesPanel').textContent=note?note.textContent:'';
+    location.hash=i+1;
+  }
+  function go(d){show(i+d)}
+  function toggleNotes(){notesOn=!notesOn;document.getElementById('notesPanel').style.display=notesOn?'block':'none'}
+  function fs(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+  document.addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(1)}
+    else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(-1)}
+    else if(e.key==='Home')show(0);
+    else if(e.key==='End')show(slides.length-1);
+    else if(e.key.toLowerCase()==='n')toggleNotes();
+    else if(e.key.toLowerCase()==='f')fs();
+  });
+  document.querySelector('.deck').addEventListener('click',e=>{ if(!e.target.closest('button')) go(e.clientX>innerWidth/2?1:-1) });
+  show((parseInt(location.hash.slice(1))||1)-1);
+</script>
+</body>
+</html>
